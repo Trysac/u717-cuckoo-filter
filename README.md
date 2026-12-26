@@ -1,46 +1,80 @@
 # cuckoo-filter
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/Trysac/u717-cuckoo-filter/actions/workflows/ci.yml/badge.svg)](https://github.com/Trysac/u717-cuckoo-filter/actions/workflows/ci.yml)
+A `no_std` cuckoo filter for Rust with deletion, a configurable false-positive rate and a deterministic seed.
 
-Cuckoo filter for no_std Rust with deletion, a false-positive rate chosen at build time and a deterministic seed
+A Bloom filter cannot delete entries. A cuckoo filter can delete and uses less memory at low error rates. This crate is `#![no_std]` with `alloc`, forbids unsafe code, and lets the caller choose the false-positive rate at build time. It never reports a false negative: if a key was inserted and not removed, `contains` returns `true`. False positives occur with probability bounded by the configured rate.
 
-## Problem
+Security notes and the threat model are in [docs/SECURITY.md](docs/SECURITY.md).
 
-Describe in two or three sentences the concrete problem this utility solves, who hits it, and what
-they do today without it. Replace this paragraph when the first real feature lands.
+## Features
 
-## Install
+- `#![no_std]` with `extern crate alloc`; `#![forbid(unsafe_code)]`.
+- `CuckooFilter::builder(capacity)` returns a `Builder` with `false_positive_rate(rate)` (default `0.01`) and `seed(seed)` (default `0`). `build()` returns `Result<CuckooFilter, BuildError>`.
+- `insert(&mut self, key: &[u8]) -> Result<(), InsertError>` inserts one copy. A key has at most 8 slots when the table has more than one bucket (two buckets of 4 slots); a one-bucket filter holds 4. An insertion that cannot find a free slot after 500 evictions returns `Err(InsertError::Full)` and restores the table to its previous state.
+- `contains(&self, key: &[u8]) -> bool` checks for a fingerprint.
+- `remove(&mut self, key: &[u8]) -> bool` removes one matching fingerprint and returns whether one was removed.
+- `to_bytes(&self) -> Vec<u8>` serializes to a header (`CUKF`, version 1, fingerprint bits, bucket size 4, bucket count as `u32` big-endian, seed as `u64` big-endian) followed by 4-byte big-endian slots. `from_bytes(&[u8]) -> Result<CuckooFilter, DecodeError>` validates and restores it.
+- Build errors: `BuildError::ZeroCapacity` for capacity 0; `BuildError::InvalidRate` for a rate that is NaN, not in `(0.0, 1.0)`, or below `2^-29`; `BuildError::CapacityTooLarge` when more than `2^28` buckets would be needed.
+- Decode errors: `DecodeError::Truncated`, `InvalidMagic`, `UnsupportedVersion`, `InvalidFingerprintBits`, `InvalidBucketSize`, `InvalidBucketCount`, `InvalidDataLength`, `InvalidFingerprint`.
+- Limits: bucket size 4, at most `2^28` buckets, 500 evictions per insertion, fingerprint bits in `1..=32`, minimum rate `2^-29` (about `1.9e-9`).
 
-```sh
-cargo add trysac-cuckoo-filter --git https://github.com/Trysac/u717-cuckoo-filter
+## Why not a Bloom filter
+
+A Bloom filter cannot delete entries. This cuckoo filter supports deletion with `remove` and uses less memory at low false-positive rates. Deletion has a documented hazard: removing a key that was never inserted can remove another key because fingerprints collide.
+
+## Installation
+
+The package is not published to crates.io. Add it from the repository in `Cargo.toml`:
+
+```toml
+[dependencies]
+trysac-cuckoo-filter = { git = "https://github.com/Trysac/u717-cuckoo-filter" }
 ```
 
-Requires Rust 1.88 or newer. No dependencies outside the standard library.
+Or use a path dependency after cloning:
+
+```toml
+[dependencies]
+trysac-cuckoo-filter = { path = "../cuckoo-filter" }
+```
 
 ## Usage
 
 ```rust
-use cuckoo_filter::{Error, normalize};
+use cuckoo_filter::CuckooFilter;
 
-// normalize trims surrounding whitespace and lower-cases the text.
-assert_eq!(normalize("  Hello World ").as_deref(), Ok("hello world"));
-
-// Blank input is rejected explicitly instead of returning an empty string.
-assert_eq!(cuckoo_filter::normalize("   "), Err(Error::Blank));
+fn main() {
+    let mut filter = CuckooFilter::builder(1000).false_positive_rate(0.01).seed(42).build().unwrap();
+    filter.insert(b"hello").unwrap();
+    assert!(filter.contains(b"hello"));
+    assert!(filter.remove(b"hello"));
+}
 ```
-
-## Documentation
-
-- [Architecture](docs/ARCHITECTURE.md) and [decisions](docs/decisions/)
-- [Testing](docs/TESTING.md) and [security](docs/SECURITY.md)
-- [Project record](docs/PROJECT.md) and [stack](docs/STACK.md)
-- [Changelog](CHANGELOG.md) and [contributing guide](CONTRIBUTING.md)
 
 ## How to verify
 
-Run `make ci` from the repository root. It runs the same gate as the factory and CI, and it must pass before a pull request.
+Run all gates locally:
+
+```bash
+cargo run --locked --manifest-path scripts/check/Cargo.toml
+```
+
+Run the integration and property tests directly:
+
+```bash
+cargo test
+```
+
+## Caveats
+
+- **Deletion hazard:** Removing a key that was never inserted can remove another key due to fingerprint collisions. Only delete keys you have previously inserted.
+- **Memory:** each slot takes 4 bytes in memory and in `to_bytes()`, whatever the rate. A table has 4 slots per bucket and a power-of-two number of buckets; the builder leaves about 10% extra slots before rounding up to a power of two.
+- **Repeated keys:** with more than one bucket, a key has room for 8 copies at most (two buckets of 4 slots); a one-bucket filter holds 4. One more returns `InsertError::Full`.
+- **Lowest rate:** `2^-29` (about `1.9e-9`); a lower rate returns `BuildError::InvalidRate`.
+- **No automatic growth:** capacity is fixed at build time. Inserting more than expected can fail with `InsertError::Full` after evictions.
+- **No concurrency support:** the filter is not thread-safe; use external synchronization if needed.
+- **Deterministic:** the same seed and sequence of operations produce the same `to_bytes()` output.
 
 ## License
 
-[MIT](LICENSE) (c) 2026 Miguel Gomez
+MIT

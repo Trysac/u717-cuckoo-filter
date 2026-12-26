@@ -2,23 +2,22 @@
 
 ## Threat model
 
-`trysac-cuckoo-filter` is a pure library without I/O. The main risks are:
+`trysac-cuckoo-filter` is a pure library with no I/O. The code is `#![no_std]` with `alloc` and `#![forbid(unsafe_code)]`.
 
-- **Supply chain**: a compromised dependency or CI action. Mitigation: standard library only,
-  `Cargo.lock` with crates.io checksums and `--locked` builds, `cargo-audit` (RustSec) and
-  OSV-Scanner in the gates, Dependabot weekly updates, actions pinned by commit SHA, minimal
-  workflow permissions.
-- **Leaked secrets**: tokens committed by mistake. Mitigation: `gitleaks` runs in the local gates
-  and in CI; `.env` files are git-ignored.
-- **Insecure code**: memory unsafety, disabled TLS verification, command injection. Mitigation:
-  `unsafe_code = "forbid"` in `Cargo.toml`, clippy with `-D warnings`, and the factory's Semgrep
-  rules (`.semgrep/factory-rules.yml`, `nosemgrep` ignored); fix the code instead of silencing it.
-- **Untrusted input**: callers may pass hostile strings. Mitigation: validate input and return
-  explicit errors; never panic on input; never spawn a shell with untrusted data.
+Defended:
+
+- **Malformed serialized input:** `CuckooFilter::from_bytes` checks the header length, magic bytes `CUKF`, version 1, fingerprint bits in `1..=32`, bucket size 4, a power-of-two bucket count up to `2^28`, the exact data length, and that every stored fingerprint fits the declared fingerprint bits. It returns a `DecodeError` instead of panicking.
+- **Memory safety:** unsafe code is forbidden crate-wide; there is no FFI or I/O.
+- **Supply chain:** the library depends only on `core` and `alloc`; `proptest` is a development dependency.
+
+Not defended:
+
+- **Chosen-key collisions:** hashing is deterministic FNV-1a with a 64-bit avalanche mixer, not a cryptographic hash. An adversary who knows the seed can craft keys with colliding fingerprints, causing false positives and, with deletion, removal of another key.
+- **Deletion of absent keys:** `remove` deletes a fingerprint match. Removing a key that was never inserted can remove another key whose fingerprint collides. Callers must only delete keys they inserted.
+- **Resource exhaustion:** `from_bytes` allocates storage proportional to the validated bucket count, up to `2^28` buckets (about 4 GiB of slot data); a large valid input can therefore cause a large allocation. There is no limit beyond the format's own maximum.
+- **Concurrency:** the filter is not thread-safe and has no internal synchronization.
+- **False positives:** `contains` may return `true` for a key that was not inserted, up to the configured rate. It never returns `false` for a key that was inserted and not removed.
 
 ## Publishing
 
-Releases are git tags; publishing to crates.io needs a registry token, which is never stored in the
-repository.
-
-To report a vulnerability, see [SECURITY.md](../SECURITY.md).
+Releases are git tags; publishing to crates.io needs a registry token, which is never stored in the repository.

@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- feat: add no_std cuckoo filter with deletion, configurable false-positive rate, and deterministic seed
 - Initial project structure from the factory utility template.
