@@ -14,6 +14,7 @@ Cuckoo filter for `no_std` Rust with deletion, a false-positive rate chosen at b
 | Date | Event                                                 |
 | ---- | ----------------------------------------------------- |
 | 2026 | Repository created from the factory utility template. |
+| 2026-12-26 | Windows CI rerun on a new commit after factory-ci `v1` moved to 03e4e33 (unzip-free install). |
 
 ## Effort metrics
 
