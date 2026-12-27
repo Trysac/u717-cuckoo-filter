@@ -1,36 +1,24 @@
-// The README is the crate documentation, so its usage example runs as a doc test.
-#![doc = include_str!("../README.md")]
+#![no_std]
+#![forbid(unsafe_code)]
 #![warn(missing_docs)]
+//! Cuckoo filter for `no_std` Rust with deletion and configurable false-positive rate.
+//!
+//! This crate provides a space-efficient probabilistic data structure that supports
+//! insertions, lookups and deletions. A cuckoo filter never reports false negatives:
+//! if a key was inserted and not removed, [`CuckooFilter::contains`] always returns
+//! `true`. It may report false positives with probability at most the configured rate.
+//!
+//! Deletion is supported, but removing a key that was never inserted can remove another
+//! key due to fingerprint collisions. This is documented in the README.
+//!
+//! The filter uses a deterministic seed provided at build time, so the same sequence of
+//! operations produces the same serialized bytes.
 
-use std::fmt;
+extern crate alloc;
 
-/// Why an input was rejected.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Error {
-    /// The input is empty or holds only whitespace.
-    Blank,
-}
+mod error;
+mod filter;
+mod hash;
 
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Blank => f.write_str("input is blank"),
-        }
-    }
-}
-
-impl std::error::Error for Error {}
-
-/// Trims surrounding whitespace and lower-cases the text.
-///
-/// # Errors
-///
-/// Returns [`Error::Blank`] when nothing is left after trimming, instead of an empty string.
-pub fn normalize(input: &str) -> Result<String, Error> {
-    let trimmed = input.trim();
-    if trimmed.is_empty() {
-        return Err(Error::Blank);
-    }
-    Ok(trimmed.to_lowercase())
-}
+pub use error::{BuildError, DecodeError, InsertError};
+pub use filter::{Builder, CuckooFilter};

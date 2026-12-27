@@ -1,7 +1,6 @@
 # cuckoo-filter
 
-> Cuckoo filter for no_std Rust with deletion, a false-positive rate chosen at build time and a deterministic seed Rust crate `trysac-cuckoo-filter`, library `cuckoo_filter`, MIT licensed,
-> Rust >= 1.88 (edition 2024), standard library only.
+> Cuckoo filter for no_std Rust with deletion, a false-positive rate chosen at build time and a deterministic seed. Rust crate `trysac-cuckoo-filter`, library `cuckoo_filter`, MIT licensed, Rust >= 1.88 (edition 2024), `#![no_std]` with `alloc`; the only dependency is the dev-dependency `proptest`.
 
 ## Docs
 
@@ -9,6 +8,7 @@
 - [AGENTS](AGENTS.md): commands, folder map, conventions, limits
 - [Architecture](docs/ARCHITECTURE.md): shape of the crate and its public API
 - [Testing](docs/TESTING.md): how to run and extend the tests
+- [Security](docs/SECURITY.md): threat model and publishing notes
 
 ## Optional
 
